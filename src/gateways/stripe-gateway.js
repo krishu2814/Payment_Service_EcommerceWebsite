@@ -106,11 +106,17 @@ class StripeGateway {
    * Cryptographically verifies Stripe Webhook Signature
    */
   verifyWebhookSignature(rawBody, signatureHeader) {
-    if (!this.isConfigured || !this.webhookSecret) {
-      // In sandbox mode without keys, parse JSON safely
+    if (this.isConfigured && !this.webhookSecret) {
+      throw new Error("Stripe webhook secret is not configured");
+    }
+
+    if (!this.isConfigured) {
+      // Sandbox mode without live Stripe secret key
       try {
-        const payload = typeof rawBody === "string" ? JSON.parse(rawBody) : rawBody;
-        return payload;
+        if (Buffer.isBuffer(rawBody)) {
+          return JSON.parse(rawBody.toString("utf8"));
+        }
+        return typeof rawBody === "string" ? JSON.parse(rawBody) : rawBody;
       } catch {
         return rawBody;
       }

@@ -96,7 +96,11 @@ class RazorpayGateway {
       .update(payload)
       .digest("hex");
 
-    const isValid = expectedSignature === razorpaySignature;
+    const expectedBuf = Buffer.from(expectedSignature, "utf8");
+    const providedBuf = Buffer.from(String(razorpaySignature), "utf8");
+    const isValid =
+      expectedBuf.length === providedBuf.length &&
+      crypto.timingSafeEqual(expectedBuf, providedBuf);
 
     return {
       isValid,
@@ -110,24 +114,51 @@ class RazorpayGateway {
    * Cryptographically verifies Razorpay Webhook signature
    */
   verifyWebhookSignature(rawBody, signatureHeader) {
-    if (!this.isConfigured || !this.webhookSecret) {
+    if (this.isConfigured && !this.webhookSecret) {
+      throw new Error("Razorpay webhook secret is not configured");
+    }
+
+    if (!this.isConfigured) {
       try {
+        if (Buffer.isBuffer(rawBody)) {
+          return JSON.parse(rawBody.toString("utf8"));
+        }
         return typeof rawBody === "string" ? JSON.parse(rawBody) : rawBody;
       } catch {
         return rawBody;
       }
     }
 
+    if (!signatureHeader || typeof signatureHeader !== "string") {
+      throw new Error("Missing x-razorpay-signature header");
+    }
+
+    const rawBuffer = Buffer.isBuffer(rawBody)
+      ? rawBody
+      : typeof rawBody === "string"
+        ? Buffer.from(rawBody, "utf8")
+        : Buffer.from(JSON.stringify(rawBody || {}), "utf8");
+
     const expectedSignature = crypto
       .createHmac("sha256", this.webhookSecret)
-      .update(typeof rawBody === "string" ? rawBody : JSON.stringify(rawBody))
+      .update(rawBuffer)
       .digest("hex");
 
-    if (expectedSignature !== signatureHeader) {
+    const expectedBuf = Buffer.from(expectedSignature, "utf8");
+    const providedBuf = Buffer.from(signatureHeader, "utf8");
+
+    if (
+      expectedBuf.length !== providedBuf.length ||
+      !crypto.timingSafeEqual(expectedBuf, providedBuf)
+    ) {
       throw new Error("Razorpay webhook signature verification failed");
     }
 
-    return typeof rawBody === "string" ? JSON.parse(rawBody) : rawBody;
+    try {
+      return JSON.parse(rawBuffer.toString("utf8"));
+    } catch {
+      return rawBody;
+    }
   }
 
   /**

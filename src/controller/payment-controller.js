@@ -109,7 +109,7 @@ class PaymentController {
 
       const result = await this.paymentService.handleWebhook(
         gateway,
-        req.body,
+        req.rawBody || req.body,
         signature
       );
 
