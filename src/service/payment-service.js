@@ -244,17 +244,26 @@ class PaymentService {
     const gateway = gatewayFactory.getGateway(paymentMethod, preferredGateway);
 
     let payment = existingPayment;
+    const orderCurrency = order.currency || DEFAULT_CURRENCY || "USD";
     if (!payment) {
       payment = await this.paymentRepository.createPayment({
         orderId,
         userId,
         amount,
-        currency: order.currency || DEFAULT_CURRENCY || "USD",
+        currency: orderCurrency,
         paymentMethod: methodUpper,
         gateway: gateway.name,
         idempotencyKey: idempotencyKey || null,
         status: simulateFailure ? "FAILED" : "PENDING",
       });
+    } else {
+      payment.amount = amount;
+      payment.currency = orderCurrency;
+      payment.paymentMethod = methodUpper;
+      payment.gateway = gateway.name;
+      if (idempotencyKey) payment.idempotencyKey = idempotencyKey;
+      payment.status = simulateFailure ? "FAILED" : "PENDING";
+      payment.failureReason = null;
     }
 
     if (simulateFailure) {
@@ -287,12 +296,27 @@ class PaymentService {
       if (gateway.name === "COD") {
         const codRes = await gateway.processOrder({ amount, orderId, userId });
         transactionId = codRes.transactionId;
+        payment.gatewayPaymentId = codRes.transactionId;
       } else if (gateway.name === "STRIPE") {
-        const intentRes = await gateway.createPaymentIntent({ amount, orderId, userId });
+        const intentRes = await gateway.createPaymentIntent({
+          amount,
+          currency: orderCurrency,
+          orderId,
+          userId,
+        });
         transactionId = intentRes.paymentIntentId;
+        payment.gatewayPaymentId = intentRes.paymentIntentId;
+        if (intentRes.clientSecret) payment.clientSecret = intentRes.clientSecret;
       } else if (gateway.name === "RAZORPAY") {
-        const orderRes = await gateway.createOrder({ amount, orderId, userId });
-        transactionId = `pay_${orderRes.orderId}`;
+        const orderRes = await gateway.createOrder({
+          amount,
+          currency: order.currency || "INR",
+          orderId,
+          userId,
+        });
+        payment.gatewayOrderId = orderRes.orderId;
+        payment.currency = orderRes.currency || order.currency || "INR";
+        transactionId = orderRes.orderId;
       }
 
       payment.status = "SUCCESS";
