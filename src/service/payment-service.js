@@ -3,6 +3,7 @@ const OrderClient = require("../clients/order-client");
 const Payment = require("../model/payment-model");
 const { publishEvent } = require("../config/rabbitmq");
 const gatewayFactory = require("../gateways/gateway-factory");
+const { DEFAULT_CURRENCY } = require("../config/serverConfig");
 
 class PaymentService {
   constructor() {
@@ -70,7 +71,7 @@ class PaymentService {
     } else if (gateway.name === "RAZORPAY") {
       sessionDetails = await gateway.createOrder({
         amount,
-        currency: "INR",
+        currency: order.currency || "INR",
         orderId,
         userId,
       });
@@ -88,7 +89,7 @@ class PaymentService {
       orderId,
       userId,
       amount,
-      currency: sessionDetails?.currency || "USD",
+      currency: sessionDetails?.currency || order.currency || DEFAULT_CURRENCY || "USD",
       paymentMethod: paymentMethod.toUpperCase(),
       gateway: gateway.name,
       gatewayPaymentId: sessionDetails?.paymentIntentId || sessionDetails?.transactionId || null,
@@ -134,6 +135,10 @@ class PaymentService {
 
     let payment = await this.paymentRepository.getPaymentByOrderId(orderId);
     if (!payment) throw new Error("Payment record not found for this order");
+
+    if (String(payment.userId) !== String(userId)) {
+      throw new Error("Unauthorized: payment does not belong to this user");
+    }
 
     if (payment.status === "SUCCESS") {
       return { success: true, payment, message: "Payment already confirmed" };
@@ -244,7 +249,7 @@ class PaymentService {
         orderId,
         userId,
         amount,
-        currency: "USD",
+        currency: order.currency || DEFAULT_CURRENCY || "USD",
         paymentMethod: methodUpper,
         gateway: gateway.name,
         idempotencyKey: idempotencyKey || null,

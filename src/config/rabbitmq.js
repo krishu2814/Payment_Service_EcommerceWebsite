@@ -57,7 +57,15 @@ const publishEvent = async (routingKey, message, options = {}) => {
   }
 };
 
+const getChannel = () => {
+  if (!channel) {
+    throw new Error("RabbitMQ channel is not initialized");
+  }
+  return channel;
+};
+
 module.exports = {
   connectRabbitMQ,
+  getChannel,
   publishEvent,
 };

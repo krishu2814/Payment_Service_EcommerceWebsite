@@ -1,5 +1,5 @@
 const PaymentService = require("../service/payment-service");
-const { NotFoundError, BadRequestError } = require("../utils/errors/app-error");
+const { NotFoundError, BadRequestError, ForbiddenError } = require("../utils/errors/app-error");
 
 class PaymentController {
   constructor() {
@@ -126,10 +126,16 @@ class PaymentController {
   async getPaymentByOrderId(req, res, next) {
     try {
       const orderId = req.params.orderId;
+      const userId = req.user.id || req.user.userId || req.user._id;
+      const userRole = req.user.role;
       const payment = await this.paymentService.getPaymentByOrderId(orderId);
 
       if (!payment) {
         return next(new NotFoundError("Payment record not found for this order"));
+      }
+
+      if (userRole !== "admin" && String(payment.userId) !== String(userId)) {
+        return next(new ForbiddenError("Unauthorized: You do not have permission to view this payment"));
       }
 
       return res.status(200).json({
@@ -146,10 +152,16 @@ class PaymentController {
   async getPaymentDetails(req, res, next) {
     try {
       const paymentId = req.params.id;
+      const userId = req.user.id || req.user.userId || req.user._id;
+      const userRole = req.user.role;
       const paymentDetails = await this.paymentService.getPaymentDetails(paymentId);
 
       if (!paymentDetails) {
         return next(new NotFoundError("Payment not found"));
+      }
+
+      if (userRole !== "admin" && String(paymentDetails.userId) !== String(userId)) {
+        return next(new ForbiddenError("Unauthorized: You do not have permission to view this payment"));
       }
 
       return res.status(200).json({

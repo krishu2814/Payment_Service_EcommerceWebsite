@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { DEFAULT_CURRENCY } = require("../config/serverConfig");
 
 const paymentSchema = new mongoose.Schema(
   {
@@ -22,7 +23,9 @@ const paymentSchema = new mongoose.Schema(
 
     currency: {
       type: String,
-      default: "USD",
+      default: DEFAULT_CURRENCY || "USD",
+      uppercase: true,
+      trim: true,
     },
 
     paymentMethod: {
@@ -75,6 +78,26 @@ const paymentSchema = new mongoose.Schema(
     failureReason: {
       type: String,
     },
+
+    refundedAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    refundTransactionId: {
+      type: String,
+    },
+
+    refundedAt: {
+      type: Date,
+    },
+
+    processedRefundIds: [
+      {
+        type: String,
+      },
+    ],
 
     metadata: {
       type: mongoose.Schema.Types.Mixed,
